@@ -1,0 +1,118 @@
+<!doctype html>
+<html lang="de">
+<head>
+  <meta charset="utf-8"/>
+  <title>Meine erste DApp</title>
+  <meta name="viewport" content="width=device-width,initial-scale=1"/>
+  <style>
+    body{font-family:Arial,Helvetica,sans-serif;padding:20px;max-width:700px}
+    button{padding:8px 12px;margin-right:8px}
+    .small{color:#666;margin-top:8px}
+    .mono{font-family:monospace;background:#f7f7f7;padding:6px;border-radius:4px}
+  </style>
+  <script src="https://cdn.jsdelivr.net/npm/ethers@6/dist/ethers.umd.min.js"></script>
+</head>
+<body>
+  <h2>Meine DApp</h2>
+
+  <div>
+    <button id="btnConnect">MetaMask verbinden</button>
+    <button id="btnDisconnect" style="display:none">Trennen</button>
+    <span id="status" class="small">Status: nicht verbunden</span>
+  </div>
+
+  <div style="margin-top:12px">Account: <span id="account" class="mono">-</span></div>
+  <div style="margin-top:8px">ETH Balance: <span id="balance" class="mono">-</span></div>
+
+  <script> // JavaScript Code
+    if (typeof window.ethers === 'undefined') {
+      document.getElementById('status').textContent = 'Fehler: ethers.js nicht geladen';
+      throw new Error('ethers not loaded');
+    }
+
+    const ethersLib = window.ethers;
+    const BrowserProvider = ethersLib.BrowserProvider;
+    const formatEther = ethersLib.formatEther;
+
+    const btnConnect = document.getElementById('btnConnect');
+    const btnDisconnect = document.getElementById('btnDisconnect');
+    const statusEl = document.getElementById('status');
+    const acctEl = document.getElementById('account');
+    const balEl = document.getElementById('balance');
+
+    let provider = null;
+    let currentAddress = null;
+
+    function chooseInjectedProvider() {
+      if (!window.ethereum) return null;
+      if (Array.isArray(window.ethereum.providers) && window.ethereum.providers.length) {
+        return window.ethereum.providers.find(p => p.isMetaMask) || window.ethereum.providers[0];
+      }
+      return window.ethereum;
+    }
+
+    async function connect() {
+      statusEl.textContent = 'Status: Verbinde...';
+      const injected = chooseInjectedProvider();
+      if (!injected) {
+        statusEl.textContent = 'Status: Keine Wallet gefunden (MetaMask installieren)';
+        return;
+      }
+      try {
+        provider = new BrowserProvider(injected);
+        const accounts = await provider.send('eth_requestAccounts', []);
+        if (!accounts || accounts.length === 0) {
+          statusEl.textContent = 'Status: keine Accounts verfügbar';
+          return;
+        }
+        currentAddress = accounts[0];
+        acctEl.textContent = currentAddress;
+        statusEl.textContent = 'Status: verbunden';
+        btnConnect.style.display = 'none';
+        btnDisconnect.style.display = 'inline-block';
+        await loadBalance();
+      } catch (err) {
+        statusEl.textContent = 'Status: Verbindung fehlgeschlagen';
+        acctEl.textContent = '-';
+        balEl.textContent = '-';
+      }
+    }
+
+    async function disconnect() {
+      provider = null;
+      currentAddress = null;
+      acctEl.textContent = '-';
+      balEl.textContent = '-';
+      statusEl.textContent = 'Status: nicht verbunden';
+      btnConnect.style.display = 'inline-block';
+      btnDisconnect.style.display = 'none';
+    }
+
+    async function loadBalance() {
+      if (!provider || !currentAddress) return;
+      try {
+        const bal = await provider.getBalance(currentAddress);
+        balEl.textContent = formatEther(bal) + ' ETH';
+      } catch (err) {
+        balEl.textContent = 'Fehler';
+      }
+    }
+
+    if (window.ethereum) {
+      window.ethereum.on?.('accountsChanged', (accs) => {
+        if (!accs || accs.length === 0) return disconnect();
+        currentAddress = accs[0];
+        acctEl.textContent = currentAddress;
+        provider = new BrowserProvider(chooseInjectedProvider());
+        loadBalance();
+      });
+      window.ethereum.on?.('chainChanged', () => {
+        statusEl.textContent = 'Status: Netzwerk gewechselt';
+      });
+    }
+
+    btnConnect.onclick = connect;
+    btnDisconnect.onclick = disconnect;
+  </script>
+</body>
+</html>
